@@ -144,15 +144,3 @@ O contrato das rotas está em [`docs/API.md`](docs/API.md).
 ```
 
 `docker-compose.yml` define os serviços `db` (PostGIS, com `db/init` montado em `/docker-entrypoint-initdb.d`) e `api`, que espera o healthcheck do banco e serve o frontend em `/`.
-
----
-
-## 9. Roteiro sugerido do vídeo (≤ 10 min)
-
-| Tempo | Conteúdo |
-|---|---|
-| 0:00–1:30 | Problema: acompanhamento de ocorrências na região metropolitana |
-| 1:30–3:00 | Modelo de dados, SRIDs e restrições espaciais (triggers) |
-| 3:00–4:00 | Arquitetura e stack |
-| 4:00–8:30 | Demonstração: camadas, filtros, mapa de calor, coroplético, raio, polígono, unidade mais próxima, cadastro por clique (e um cadastro rejeitado fora da região) |
-| 8:30–10:00 | Limitações (dados sintéticos) e conclusão |
