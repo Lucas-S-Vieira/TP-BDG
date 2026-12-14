@@ -113,7 +113,7 @@ export function initLayers(map) {
     },
   });
 
-  grupos.ocorrencias = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50 });
+  grupos.ocorrencias = L.markerClusterGroup({ maxClusterRadius: 50 });
 }
 
 // ---------------------------------------------------------------- camadas fixas
