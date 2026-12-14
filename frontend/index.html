@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SBDG – Ocorrências Policiais RMBH</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topo">
+    <button id="btn-painel" class="btn-icone" type="button" title="Mostrar ou ocultar painel" aria-label="Mostrar ou ocultar painel">&#9776;</button>
+    <h1>SBDG – Ocorrências Policiais RMBH</h1>
+    <div id="spinner" class="spinner" hidden aria-label="Carregando"></div>
+  </header>
+
+  <main id="app">
+    <aside id="painel" class="painel">
+      <nav class="abas" role="tablist">
+        <button type="button" class="aba ativa" data-aba="camadas">Camadas</button>
+        <button type="button" class="aba" data-aba="filtros">Filtros</button>
+        <button type="button" class="aba" data-aba="consultas">Consultas</button>
+        <button type="button" class="aba" data-aba="estatisticas">Estatísticas</button>
+        <button type="button" class="aba" data-aba="registrar">Registrar</button>
+      </nav>
+
+      <!-- ===================== CAMADAS ===================== -->
+      <section class="aba-conteudo" data-aba="camadas">
+        <h2>Camadas temáticas</h2>
+        <label class="check"><input type="checkbox" id="chk-municipios" checked> Municípios</label>
+        <label class="check"><input type="checkbox" id="chk-bairros"> Bairros</label>
+        <label class="check"><input type="checkbox" id="chk-areas"> Áreas policiais</label>
+        <div class="linha-campos subnivel">
+          <label>Nível
+            <select id="sel-nivel-area">
+              <option value="batalhao">Batalhão</option>
+              <option value="companhia">Companhia</option>
+              <option value="setor">Setor</option>
+            </select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="chk-unidades" checked> Unidades policiais</label>
+        <label class="check"><input type="checkbox" id="chk-ocorrencias" checked> Ocorrências (agrupadas)</label>
+        <label class="check"><input type="checkbox" id="chk-heatmap"> Mapa de calor de ocorrências</label>
+        <label class="check"><input type="checkbox" id="chk-coropletico"> Coroplético por bairro</label>
+        <div class="subnivel" id="coro-metrica">
+          <p class="pequeno">Métrica do coroplético:</p>
+          <label class="radio"><input type="radio" name="coro-metrica" value="total" checked> Contagem</label>
+          <label class="radio"><input type="radio" name="coro-metrica" value="por_km2"> Densidade por km²</label>
+        </div>
+        <p class="pequeno">Os bairros da base são sintéticos quando marcados com contorno tracejado. Áreas policiais também são sintéticas (agregação de bairros).</p>
+      </section>
+
+      <!-- ===================== FILTROS ===================== -->
+      <section class="aba-conteudo" data-aba="filtros" hidden>
+        <h2>Filtros</h2>
+        <h3>Tipo</h3>
+        <div id="filtro-tipos" class="grade-checks"></div>
+        <h3>Status</h3>
+        <div id="filtro-status" class="grade-checks"></div>
+        <h3>Período</h3>
+        <div class="linha-campos">
+          <label>De <input type="date" id="filtro-de"></label>
+          <label>Até <input type="date" id="filtro-ate"></label>
+        </div>
+        <h3>Faixa horária</h3>
+        <div class="linha-campos">
+          <label>Das <select id="filtro-hora-de"></select></label>
+          <label>às <select id="filtro-hora-ate"></select></label>
+        </div>
+        <p class="pequeno">Se a hora inicial for maior que a final, a faixa cruza a meia-noite (ex.: 22h às 6h).</p>
+        <label class="campo">Município
+          <select id="filtro-municipio"></select>
+        </label>
+        <div class="botoes">
+          <button type="button" id="btn-aplicar-filtros" class="btn btn-primario">Aplicar</button>
+          <button type="button" id="btn-limpar-filtros" class="btn">Limpar</button>
+        </div>
+        <p class="contador" data-contador>0 ocorrências exibidas</p>
+      </section>
+
+      <!-- ===================== CONSULTAS ===================== -->
+      <section class="aba-conteudo" data-aba="consultas" hidden>
+        <h2>Consultas espaciais</h2>
+        <p class="pequeno">Cada consulta executa uma função espacial no PostGIS. Os filtros da aba Filtros são aplicados às consultas que os aceitam.</p>
+
+        <div class="bloco">
+          <h3>Ocorrências num raio</h3>
+          <p class="pg"><code>ST_DWithin(geography)</code>: ocorrências a até N metros de um ponto, com distância medida em metros reais.</p>
+          <div class="linha-campos">
+            <label>Raio (m) <input type="number" id="raio-metros" value="1000" min="10" step="100"></label>
+          </div>
+          <button type="button" id="btn-raio" class="btn btn-primario">Selecionar ponto no mapa</button>
+          <div id="raio-resultado" class="resultado"></div>
+        </div>
+
+        <div class="bloco">
+          <h3>Ocorrências numa área desenhada</h3>
+          <p class="pg"><code>ST_Within</code>: ocorrências cujo ponto está contido no polígono ou retângulo desenhado.</p>
+          <div class="botoes">
+            <button type="button" id="btn-poligono" class="btn btn-primario">Desenhar polígono</button>
+            <button type="button" id="btn-retangulo" class="btn">Desenhar retângulo</button>
+          </div>
+          <div id="poli-resultado" class="resultado"></div>
+        </div>
+
+        <div class="bloco">
+          <h3>Unidade mais próxima</h3>
+          <p class="pg"><code>ORDER BY geom &lt;-&gt; ponto LIMIT 1</code> (KNN, com índice GiST) e <code>ST_Distance(geography)</code>.</p>
+          <p class="pequeno">Acione pelo botão "Unidade mais próxima" no popup de uma ocorrência.</p>
+          <div id="unidade-resultado" class="resultado"></div>
+        </div>
+
+        <div class="bloco">
+          <h3>Ranking de bairros (top 20)</h3>
+          <p class="pg"><code>ST_Contains</code> + <code>GROUP BY</code>: ocorrências contadas por bairro. Clique em uma linha para ver o bairro no mapa.</p>
+          <div class="tabela-wrap">
+            <table id="ranking-tabela">
+              <thead>
+                <tr><th>#</th><th>Bairro</th><th>Município</th><th class="num">Total</th><th class="num">/km²</th></tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="bloco">
+          <h3>Cobertura das unidades</h3>
+          <p class="pg"><code>ST_Buffer</code> (em UTM 31983) + <code>ST_Union</code>: área atendida por um raio em torno de cada unidade.</p>
+          <p class="pg"><code>NOT EXISTS</code> + <code>ST_DWithin</code> negado: ocorrências fora desse mesmo raio.</p>
+          <div class="linha-campos">
+            <label>Distância (m) <input type="number" id="cob-metros" value="2000" min="10" step="100"></label>
+          </div>
+          <div class="botoes">
+            <button type="button" id="btn-cobertura" class="btn btn-primario">Mostrar cobertura</button>
+            <button type="button" id="btn-fora" class="btn">Ocorrências fora da cobertura</button>
+          </div>
+          <div id="cob-resultado" class="resultado"></div>
+          <div id="fora-resultado" class="resultado"></div>
+        </div>
+
+        <div class="bloco">
+          <h3>Hotspots</h3>
+          <p class="pg"><code>ST_ClusterDBSCAN</code> (em UTM 31983) + <code>ST_ConvexHull</code>: aglomerados densos de ocorrências.</p>
+          <div class="linha-campos">
+            <label>eps (m) <input type="number" id="hot-eps" value="300" min="10" step="50"></label>
+            <label>minpts <input type="number" id="hot-minpts" value="15" min="2" step="1"></label>
+          </div>
+          <button type="button" id="btn-hotspots" class="btn btn-primario">Calcular hotspots</button>
+          <div id="hot-resultado" class="resultado"></div>
+        </div>
+
+        <button type="button" id="btn-limpar-consultas" class="btn btn-largo">Limpar resultados</button>
+      </section>
+
+      <!-- ===================== ESTATÍSTICAS ===================== -->
+      <section class="aba-conteudo" data-aba="estatisticas" hidden>
+        <h2>Estatísticas</h2>
+        <p class="pequeno">Respeitam os filtros aplicados.</p>
+        <div class="cards">
+          <div class="card"><span>Total</span><b id="stat-total">0</b></div>
+          <div class="card"><span>Abertas</span><b id="stat-aberta">0</b></div>
+          <div class="card"><span>Em atendimento</span><b id="stat-em_atendimento">0</b></div>
+          <div class="card"><span>Encerradas</span><b id="stat-encerrada">0</b></div>
+        </div>
+        <h3>Ocorrências por tipo</h3>
+        <div class="chart-box"><canvas id="chart-tipo"></canvas></div>
+        <h3>Ocorrências por hora</h3>
+        <div class="chart-box"><canvas id="chart-hora"></canvas></div>
+        <h3>Top 10 municípios</h3>
+        <ol id="stat-municipios" class="lista-res"></ol>
+      </section>
+
+      <!-- ===================== REGISTRAR ===================== -->
+      <section class="aba-conteudo" data-aba="registrar" hidden>
+        <h2>Registrar ocorrência</h2>
+        <button type="button" id="btn-posicionar" class="btn btn-primario btn-largo">Clique no mapa para posicionar</button>
+        <p id="reg-coords" class="pequeno">Nenhuma posição definida. O marcador pode ser arrastado depois.</p>
+
+        <label class="campo">Tipo
+          <select id="reg-tipo"></select>
+        </label>
+        <label class="campo">Data e hora
+          <input type="datetime-local" id="reg-data">
+        </label>
+        <label class="campo">Status
+          <select id="reg-status">
+            <option value="aberta">Aberta</option>
+            <option value="em_atendimento">Em atendimento</option>
+            <option value="encerrada">Encerrada</option>
+          </select>
+        </label>
+        <label class="campo">Descrição
+          <textarea id="reg-descricao" rows="3"></textarea>
+        </label>
+        <div id="reg-erro" class="erro-box" hidden></div>
+        <button type="button" id="btn-registrar" class="btn btn-primario btn-largo">Salvar</button>
+
+        <h3>Importar CSV</h3>
+        <p class="pequeno">Cabeçalho: <code>lat,lon,tipo,data_hora[,descricao][,status]</code>. O campo tipo aceita o id ou o nome. <a href="#" id="link-modelo">Baixar modelo CSV</a></p>
+        <input type="file" id="csv-arquivo" accept=".csv,text/csv">
+        <button type="button" id="btn-importar" class="btn btn-largo">Importar</button>
+        <div id="csv-resumo" class="resultado"></div>
+        <div id="csv-rejeitadas-wrap" hidden>
+          <div class="tabela-wrap">
+            <table id="csv-rejeitadas">
+              <thead><tr><th>Linha</th><th>Motivo</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <div id="mapa" class="mapa"></div>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <script src="https://unpkg.com/chart.js@4.4.1/dist/chart.umd.js"></script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
