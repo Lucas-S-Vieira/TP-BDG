@@ -18,13 +18,13 @@ function iniciarMapa() {
     maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors',
   });
-  const carto = L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
-    maxZoom: 20,
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  const hot = L.tileLayer('https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', {
+    subdomains: 'ab',
+    maxZoom: 19,
+    attribution: '&copy; OpenStreetMap contributors, estilo Humanitarian OSM Team, tiles OpenStreetMap France',
   });
   osm.addTo(map);
-  L.control.layers({ 'OpenStreetMap': osm, 'CARTO Positron': carto }, null, { position: 'topright' }).addTo(map);
+  L.control.layers({ 'OpenStreetMap': osm, 'OSM Humanitário': hot }, null, { position: 'topright' }).addTo(map);
   L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map);
 
   // Dispatcher único de cliques: executa o modo ativo (raio, mover, registrar...).
