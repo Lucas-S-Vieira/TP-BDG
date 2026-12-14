@@ -1,5 +1,6 @@
 """Consultas espaciais: raio, polígono, KNN, ranking, coroplético, cobertura, hotspots."""
 import json
+import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -8,6 +9,50 @@ from app.filtros import Filtros, clausula, clausula_municipio, filtros_query, ju
 from app.schemas import PoligonoConsulta
 
 router = APIRouter(prefix="/api/consultas", tags=["consultas"])
+
+
+def _erro(mensagem: str) -> HTTPException:
+    return HTTPException(status_code=422, detail=mensagem)
+
+
+def _normalizar_anel(anel) -> list[list[float]]:
+    """Valida um anel GeoJSON (posições finitas em lon/lat) e fecha o anel se estiver aberto."""
+    if not isinstance(anel, list):
+        raise _erro("geometry: anel do polígono deve ser uma lista de posições")
+    pontos: list[list[float]] = []
+    for pos in anel:
+        if (not isinstance(pos, list) or len(pos) < 2
+                or not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in pos)):
+            raise _erro("geometry: cada posição deve ser [lon, lat]")
+        lon, lat = float(pos[0]), float(pos[1])
+        if not (math.isfinite(lon) and math.isfinite(lat)):
+            raise _erro("geometry: coordenadas devem ser números finitos")
+        if not -180 <= lon <= 180 or not -90 <= lat <= 90:
+            raise _erro("geometry: coordenadas fora da faixa (lon -180..180, lat -90..90)")
+        pontos.append([lon, lat])
+    if len(pontos) >= 2 and pontos[0] != pontos[-1]:
+        pontos.append(list(pontos[0]))  # anel aberto: fecha
+    if len(pontos) < 4:
+        raise _erro("geometry: cada anel precisa de ao menos 3 posições distintas")
+    return pontos
+
+
+def _normalizar_geometria(geom: dict) -> dict:
+    """Valida a estrutura do Polygon/MultiPolygon recebido e devolve um GeoJSON com anéis fechados."""
+    tipo = geom.get("type")
+    if tipo not in ("Polygon", "MultiPolygon"):
+        raise _erro("geometry deve ser um Polygon ou MultiPolygon GeoJSON")
+    coords = geom.get("coordinates")
+    if not isinstance(coords, list) or not coords:
+        raise _erro("geometry: coordinates ausente ou inválido")
+    poligonos = [coords] if tipo == "Polygon" else coords
+    saida = []
+    for poligono in poligonos:
+        if not isinstance(poligono, list) or not poligono:
+            raise _erro("geometry: polígono sem anéis")
+        saida.append([_normalizar_anel(anel) for anel in poligono])
+    return {"type": tipo, "coordinates": saida[0] if tipo == "Polygon" else saida}
+
 
 
 @router.get("/raio")
@@ -35,9 +80,7 @@ def raio(
 
 @router.post("/poligono")
 def poligono(corpo: PoligonoConsulta):
-    geom = corpo.geometry
-    if geom.get("type") not in ("Polygon", "MultiPolygon"):
-        raise HTTPException(status_code=422, detail="geometry deve ser um Polygon ou MultiPolygon GeoJSON")
+    geom = _normalizar_geometria(corpo.geometry)
     f = Filtros.criar(
         tipo=corpo.tipo,
         status=corpo.status,
@@ -48,7 +91,17 @@ def poligono(corpo: PoligonoConsulta):
         municipio_id=corpo.municipio_id,
     )
     cond, p = juntar(clausula(f, "o"), clausula_municipio(f, "o.municipio_id"))
-    p["geom"] = json.dumps(geom)
+
+    with pool.connection() as conn:
+        # ST_MakeValid conserta auto-interseção etc.; ST_CollectionExtract(…, 3) mantém só polígonos.
+        reparado = json_unico(conn, """
+            SELECT CASE WHEN ST_IsEmpty(g) OR ST_Area(g) = 0 THEN NULL ELSE ST_AsGeoJSON(g) END
+              FROM (SELECT ST_CollectionExtract(
+                             ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(%(geom)s::text), 4326)), 3) AS g) t""",
+                              {"geom": json.dumps(geom)})
+    if reparado is None:
+        raise _erro("geometry: polígono degenerado (sem área)")
+    p["geom"] = reparado
 
     # ST_Within: ocorrência estritamente dentro do polígono desenhado (4326 -> 4674)
     alvo = f"""
@@ -62,10 +115,15 @@ def poligono(corpo: PoligonoConsulta):
         SELECT json_build_object(
           'total', (SELECT COUNT(*) FROM alvo),
           -- ST_Area em geography: área do polígono desenhado em km2
-          'area_km2', ROUND((ST_Area(ST_SetSRID(ST_GeomFromGeoJSON(%(geom)s::text), 4326)::geography) / 1e6)::numeric, 3),
+          -- geography falha ("Antipodal edge") em polígonos continentais; acima de 90 graus de extensão
+          -- a área vem da projeção de área igual EPSG:6933.
+          'area_km2', ROUND((CASE WHEN ST_XMax(g.g) - ST_XMin(g.g) > 90 OR ST_YMax(g.g) - ST_YMin(g.g) > 90
+                                  THEN ST_Area(ST_Transform(g.g, 6933))
+                                  ELSE ST_Area(g.g::geography) END / 1e6)::numeric, 3),
           'por_tipo', (SELECT COALESCE(json_agg(x ORDER BY x.total DESC, x.tipo), '[]'::json)
                          FROM (SELECT tipo, cor, COUNT(*) AS total FROM alvo GROUP BY tipo, cor) x)
-        ) AS resumo"""
+        ) AS resumo
+          FROM (SELECT ST_SetSRID(ST_GeomFromGeoJSON(%(geom)s::text), 4326) AS g) g"""
 
     with pool.connection() as conn:
         fc = json_unico(conn, sql_fc, p)
@@ -221,10 +279,13 @@ def fora_cobertura(
         SELECT {PROPS_OCORRENCIA}, ST_Transform(o.geom, 4326) AS geom
           FROM vw_ocorrencia_detalhe o
          WHERE {sem_unidade} AND {cond}""")
+    # A view faz 3 joins espaciais por linha; sem filtro de município (única coluna que só a view tem)
+    # a contagem usa a tabela base.
+    origem = "ocorrencia" if f.municipio_id is None else "vw_ocorrencia_detalhe"
     sql_res = f"""
         SELECT COUNT(*) AS base,
                COUNT(*) FILTER (WHERE {sem_unidade}) AS fora
-          FROM vw_ocorrencia_detalhe o
+          FROM {origem} o
          WHERE {cond}"""
     with pool.connection() as conn:
         fc = json_unico(conn, sql_fc, p)

@@ -57,6 +57,10 @@ for _classe in (pgerr.CheckViolation, pgerr.RaiseException, pgerr.ForeignKeyViol
     app.add_exception_handler(_classe, _erro_banco)
 
 
+# Nomes internos de parâmetros -> nome legível na mensagem
+NOMES_CAMPO = {"oid": "id"}
+
+
 def _traduzir(erro: dict) -> str:
     """Mensagem do Pydantic em português (cai no texto original para tipos não mapeados)."""
     tipo, ctx = erro.get("type", ""), erro.get("ctx") or {}
@@ -88,7 +92,7 @@ async def _erro_validacao(request: Request, exc: RequestValidationError):
     """Erros de validação no formato do contrato: {"detail": "mensagem"}."""
     partes = []
     for erro in exc.errors():
-        campo = ".".join(str(p) for p in erro["loc"] if p not in ("body", "query", "path"))
+        campo = ".".join(NOMES_CAMPO.get(str(p), str(p)) for p in erro["loc"] if p not in ("body", "query", "path"))
         mensagem = _traduzir(erro)
         partes.append(f"{campo}: {mensagem}" if campo else mensagem)
     return JSONResponse(status_code=422, content={"detail": "; ".join(partes)})
