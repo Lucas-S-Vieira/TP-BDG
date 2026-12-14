@@ -20,15 +20,15 @@
   <main id="app">
     <aside id="painel" class="painel">
       <nav class="abas" role="tablist">
-        <button type="button" class="aba ativa" data-aba="camadas">Camadas</button>
-        <button type="button" class="aba" data-aba="filtros">Filtros</button>
-        <button type="button" class="aba" data-aba="consultas">Consultas</button>
-        <button type="button" class="aba" data-aba="estatisticas">Estatísticas</button>
-        <button type="button" class="aba" data-aba="registrar">Registrar</button>
+        <button type="button" class="aba ativa" data-aba="camadas" role="tab" id="tab-camadas" aria-controls="painel-camadas" aria-selected="true">Camadas</button>
+        <button type="button" class="aba" data-aba="filtros" role="tab" id="tab-filtros" aria-controls="painel-filtros" aria-selected="false">Filtros</button>
+        <button type="button" class="aba" data-aba="consultas" role="tab" id="tab-consultas" aria-controls="painel-consultas" aria-selected="false">Consultas</button>
+        <button type="button" class="aba" data-aba="estatisticas" role="tab" id="tab-estatisticas" aria-controls="painel-estatisticas" aria-selected="false">Estatísticas</button>
+        <button type="button" class="aba" data-aba="registrar" role="tab" id="tab-registrar" aria-controls="painel-registrar" aria-selected="false">Registrar</button>
       </nav>
 
       <!-- ===================== CAMADAS ===================== -->
-      <section class="aba-conteudo" data-aba="camadas">
+      <section class="aba-conteudo" data-aba="camadas" id="painel-camadas" role="tabpanel" aria-labelledby="tab-camadas">
         <h2>Camadas temáticas</h2>
         <label class="check"><input type="checkbox" id="chk-municipios" checked> Municípios</label>
         <label class="check"><input type="checkbox" id="chk-bairros"> Bairros</label>
@@ -55,7 +55,7 @@
       </section>
 
       <!-- ===================== FILTROS ===================== -->
-      <section class="aba-conteudo" data-aba="filtros" hidden>
+      <section class="aba-conteudo" data-aba="filtros" id="painel-filtros" role="tabpanel" aria-labelledby="tab-filtros" hidden>
         <h2>Filtros</h2>
         <h3>Tipo</h3>
         <div id="filtro-tipos" class="grade-checks"></div>
@@ -83,7 +83,7 @@
       </section>
 
       <!-- ===================== CONSULTAS ===================== -->
-      <section class="aba-conteudo" data-aba="consultas" hidden>
+      <section class="aba-conteudo" data-aba="consultas" id="painel-consultas" role="tabpanel" aria-labelledby="tab-consultas" hidden>
         <h2>Consultas espaciais</h2>
         <p class="pequeno">Cada consulta executa uma função espacial no PostGIS. Os filtros da aba Filtros são aplicados às consultas que os aceitam.</p>
 
@@ -157,7 +157,7 @@
       </section>
 
       <!-- ===================== ESTATÍSTICAS ===================== -->
-      <section class="aba-conteudo" data-aba="estatisticas" hidden>
+      <section class="aba-conteudo" data-aba="estatisticas" id="painel-estatisticas" role="tabpanel" aria-labelledby="tab-estatisticas" hidden>
         <h2>Estatísticas</h2>
         <p class="pequeno">Respeitam os filtros aplicados.</p>
         <div class="cards">
@@ -175,7 +175,7 @@
       </section>
 
       <!-- ===================== REGISTRAR ===================== -->
-      <section class="aba-conteudo" data-aba="registrar" hidden>
+      <section class="aba-conteudo" data-aba="registrar" id="painel-registrar" role="tabpanel" aria-labelledby="tab-registrar" hidden>
         <h2>Registrar ocorrência</h2>
         <button type="button" id="btn-posicionar" class="btn btn-primario btn-largo">Clique no mapa para posicionar</button>
         <p id="reg-coords" class="pequeno">Nenhuma posição definida. O marcador pode ser arrastado depois.</p>
@@ -201,7 +201,7 @@
 
         <h3>Importar CSV</h3>
         <p class="pequeno">Cabeçalho: <code>lat,lon,tipo,data_hora[,descricao][,status]</code>. O campo tipo aceita o id ou o nome. <a href="#" id="link-modelo">Baixar modelo CSV</a></p>
-        <input type="file" id="csv-arquivo" accept=".csv,text/csv">
+        <input type="file" id="csv-arquivo" aria-label="Arquivo CSV de ocorrências" accept=".csv,text/csv">
         <button type="button" id="btn-importar" class="btn btn-largo">Importar</button>
         <div id="csv-resumo" class="resultado"></div>
         <div id="csv-rejeitadas-wrap" hidden>

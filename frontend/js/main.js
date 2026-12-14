@@ -58,7 +58,10 @@ function iniciarAbas() {
   document.querySelectorAll('.aba').forEach((botao) => {
     botao.addEventListener('click', () => {
       const alvo = botao.dataset.aba;
-      document.querySelectorAll('.aba').forEach((b) => b.classList.toggle('ativa', b === botao));
+      document.querySelectorAll('.aba').forEach((b) => {
+        b.classList.toggle('ativa', b === botao);
+        b.setAttribute('aria-selected', String(b === botao));
+      });
       document.querySelectorAll('.aba-conteudo').forEach((s) => {
         s.hidden = s.dataset.aba !== alvo;
       });
