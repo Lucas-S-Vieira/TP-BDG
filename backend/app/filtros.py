@@ -4,6 +4,7 @@ Todas as condições usam parâmetros nomeados (%(f_...)s); nenhum valor do
 usuário é concatenado no SQL. As cláusulas referenciam o alias informado
 (por padrão "o", a view vw_ocorrencia_detalhe).
 """
+import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
@@ -34,6 +35,8 @@ def _parse_bbox(valor: str) -> tuple[float, float, float, float]:
         minx, miny, maxx, maxy = (float(p) for p in partes)
     except ValueError:
         raise _erro("bbox deve conter 4 números")
+    if not all(math.isfinite(v) for v in (minx, miny, maxx, maxy)):
+        raise _erro("bbox deve conter 4 números finitos")
     if minx > maxx or miny > maxy:
         raise _erro("bbox com mínimo maior que máximo")
     return minx, miny, maxx, maxy

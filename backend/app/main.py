@@ -57,13 +57,39 @@ for _classe in (pgerr.CheckViolation, pgerr.RaiseException, pgerr.ForeignKeyViol
     app.add_exception_handler(_classe, _erro_banco)
 
 
+def _traduzir(erro: dict) -> str:
+    """Mensagem do Pydantic em português (cai no texto original para tipos não mapeados)."""
+    tipo, ctx = erro.get("type", ""), erro.get("ctx") or {}
+    if tipo == "missing":
+        return "campo obrigatório"
+    if tipo in ("int_parsing", "int_parsing_size", "int_type"):
+        return "deve ser um número inteiro"
+    if tipo in ("float_parsing", "float_type"):
+        return "deve ser um número"
+    if tipo == "finite_number":
+        return "deve ser um número finito"
+    for chave, texto in (("less_than_equal", "deve ser menor ou igual a {v}"),
+                         ("less_than", "deve ser menor que {v}"),
+                         ("greater_than_equal", "deve ser maior ou igual a {v}"),
+                         ("greater_than", "deve ser maior que {v}")):
+        if tipo == chave:
+            return texto.format(v=next(iter(ctx.values()), ""))
+    if tipo == "literal_error":
+        return "valor inválido; use um de: " + str(ctx.get("expected", "")).replace("'", "").replace(" or ", ", ")
+    if tipo in ("json_invalid", "json_type"):
+        return "JSON inválido"
+    if tipo in ("datetime_parsing", "datetime_from_date_parsing", "datetime_type"):
+        return "data/hora inválida (use ISO 8601)"
+    return erro["msg"].removeprefix("Value error, ")
+
+
 @app.exception_handler(RequestValidationError)
 async def _erro_validacao(request: Request, exc: RequestValidationError):
     """Erros de validação no formato do contrato: {"detail": "mensagem"}."""
     partes = []
     for erro in exc.errors():
         campo = ".".join(str(p) for p in erro["loc"] if p not in ("body", "query", "path"))
-        mensagem = erro["msg"].removeprefix("Value error, ")
+        mensagem = _traduzir(erro)
         partes.append(f"{campo}: {mensagem}" if campo else mensagem)
     return JSONResponse(status_code=422, content={"detail": "; ".join(partes)})
 

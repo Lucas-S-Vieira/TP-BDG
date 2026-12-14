@@ -12,16 +12,16 @@ class OcorrenciaCriar(BaseModel):
     data_hora: datetime | None = None
     descricao: str | None = None
     status: Status | None = None
-    lat: float = Field(ge=-90, le=90)
-    lon: float = Field(ge=-180, le=180)
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
 
 
 class OcorrenciaAtualizar(BaseModel):
     status: Status | None = None
     descricao: str | None = None
     tipo_id: int | None = None
-    lat: float | None = Field(default=None, ge=-90, le=90)
-    lon: float | None = Field(default=None, ge=-180, le=180)
+    lat: float | None = Field(default=None, ge=-90, le=90, allow_inf_nan=False)
+    lon: float | None = Field(default=None, ge=-180, le=180, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _valida(self):

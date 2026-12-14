@@ -12,9 +12,9 @@ router = APIRouter(prefix="/api/consultas", tags=["consultas"])
 
 @router.get("/raio")
 def raio(
-    lat: float = Query(..., ge=-90, le=90),
-    lon: float = Query(..., ge=-180, le=180),
-    metros: float = Query(..., gt=0),
+    lat: float = Query(..., ge=-90, le=90, allow_inf_nan=False),
+    lon: float = Query(..., ge=-180, le=180, allow_inf_nan=False),
+    metros: float = Query(..., gt=0, allow_inf_nan=False),
     f: Filtros = Depends(filtros_query),
 ):
     cond, p = juntar(clausula(f, "o"), clausula_municipio(f, "o.municipio_id"))
@@ -76,8 +76,8 @@ def poligono(corpo: PoligonoConsulta):
 @router.get("/unidade-proxima")
 def unidade_proxima(
     ocorrencia_id: int | None = None,
-    lat: float | None = Query(None, ge=-90, le=90),
-    lon: float | None = Query(None, ge=-180, le=180),
+    lat: float | None = Query(None, ge=-90, le=90, allow_inf_nan=False),
+    lon: float | None = Query(None, ge=-180, le=180, allow_inf_nan=False),
 ):
     if ocorrencia_id is not None:
         ponto = "SELECT o.geom FROM ocorrencia o WHERE o.id = %(oid)s"
@@ -187,7 +187,7 @@ def coropletico(f: Filtros = Depends(filtros_query)):
 
 
 @router.get("/cobertura")
-def cobertura(metros: float = Query(2000, gt=0)):
+def cobertura(metros: float = Query(2000, gt=0, allow_inf_nan=False)):
     # Buffers e união em 31983 (UTM 23S, metros); saída convertida para 4326.
     sql = featurecollection_sql("""
         WITH cob AS (
@@ -208,7 +208,7 @@ def cobertura(metros: float = Query(2000, gt=0)):
 
 @router.get("/fora-cobertura")
 def fora_cobertura(
-    metros: float = Query(2000, gt=0),
+    metros: float = Query(2000, gt=0, allow_inf_nan=False),
     f: Filtros = Depends(filtros_query),
 ):
     cond, p = juntar(clausula(f, "o"), clausula_municipio(f, "o.municipio_id"))
@@ -236,7 +236,7 @@ def fora_cobertura(
 
 @router.get("/hotspots")
 def hotspots(
-    eps: float = Query(300, gt=0),
+    eps: float = Query(300, gt=0, allow_inf_nan=False),
     minpts: int = Query(15, ge=1),
     f: Filtros = Depends(filtros_query),
 ):
