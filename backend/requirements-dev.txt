@@ -1,0 +1,5 @@
+-r requirements.txt
+pytest==8.3.4
+httpx==0.28.1
+# Opcional: sobe o postgis/postgis:16-3.4 sozinho quando TEST_DATABASE_URL não está definida (exige Docker)
+testcontainers[postgres]==4.9.0
