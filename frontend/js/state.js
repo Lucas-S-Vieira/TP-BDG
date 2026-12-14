@@ -26,11 +26,17 @@ export const state = {
 
 export function armClick(handler, mensagem) {
   state.clickHandler = handler;
-  if (state.map) state.map.getContainer().style.cursor = 'crosshair';
+  if (state.map) {
+    state.map.getContainer().style.cursor = 'crosshair';
+    state.map.getContainer().classList.add('modo-clique');
+  }
   toast(`${mensagem} (Esc cancela)`, 'info', 5000);
 }
 
 export function disarmClick() {
   state.clickHandler = null;
-  if (state.map) state.map.getContainer().style.cursor = '';
+  if (state.map) {
+    state.map.getContainer().style.cursor = '';
+    state.map.getContainer().classList.remove('modo-clique');
+  }
 }

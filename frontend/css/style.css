@@ -404,6 +404,14 @@ td.num, th.num { text-align: right; }
   border: 1px solid #999;
 }
 
+/* ---------- Modo "clique no mapa" / desenho ---------- */
+/* Marcadores, clusters e polígonos deixam o clique chegar ao mapa. Os vértices do leaflet-draw
+   continuam clicáveis (é neles que o polígono é fechado). */
+.modo-clique .leaflet-interactive,
+.modo-desenho .leaflet-interactive:not(.leaflet-editing-icon):not(.leaflet-mouse-marker) {
+  pointer-events: none !important;
+}
+
 /* ---------- Popups ---------- */
 .popup-ocorrencia {
   min-width: 230px;

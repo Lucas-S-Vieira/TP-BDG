@@ -43,6 +43,8 @@ export function initQueries(map) {
   $('btn-poligono').addEventListener('click', () => new L.Draw.Polygon(map, opcoesDesenho()).enable());
   $('btn-retangulo').addEventListener('click', () => new L.Draw.Rectangle(map, opcoesDesenho()).enable());
   map.on(L.Draw.Event.CREATED, seguro((e) => onDesenhado(e)));
+  map.on(L.Draw.Event.DRAWSTART, () => map.getContainer().classList.add('modo-desenho'));
+  map.on(L.Draw.Event.DRAWSTOP, () => map.getContainer().classList.remove('modo-desenho'));
 
   // Cobertura / fora da cobertura / hotspots
   $('btn-cobertura').addEventListener('click', seguro(() => executarCobertura()));
