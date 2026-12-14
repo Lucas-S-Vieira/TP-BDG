@@ -29,8 +29,15 @@ def admin_url():
         from testcontainers.postgres import PostgresContainer
     except ImportError:
         pytest.skip("defina TEST_DATABASE_URL ou instale testcontainers (requirements-dev.txt)")
-    with PostgresContainer("postgis/postgis:16-3.4", driver=None) as pg:
+    try:
+        pg = PostgresContainer("postgis/postgis:16-3.4", driver=None)  # já fala com o Docker aqui
+        pg.start()
+    except Exception as e:  # sem daemon do Docker
+        pytest.skip(f"Docker indisponível ({e.__class__.__name__}); defina TEST_DATABASE_URL")
+    try:
         yield pg.get_connection_url()
+    finally:
+        pg.stop()
 
 
 @pytest.fixture(scope="session")
