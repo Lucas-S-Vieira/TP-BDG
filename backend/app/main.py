@@ -1,9 +1,11 @@
 """Aplicação FastAPI: API em /api e frontend estático na raiz."""
 import os
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import psycopg.errors as pgerr
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -37,6 +39,10 @@ app.add_middleware(
 def _mensagem_banco(exc) -> str:
     """Mensagem primária do RAISE/CHECK do banco (a mesma que o trigger definiu)."""
     diag = getattr(exc, "diag", None)
+    if isinstance(exc, pgerr.ForeignKeyViolation):
+        achado = re.match(r"^[a-z]+_(.+)_fkey$", (diag.constraint_name or "") if diag is not None else "")
+        campo = f" ({achado.group(1)})" if achado else ""
+        return f"Referência inexistente{campo}: o registro relacionado não foi encontrado"
     if diag is not None and diag.message_primary:
         return diag.message_primary
     return str(exc).strip()
