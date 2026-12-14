@@ -11,6 +11,10 @@ Projeto Prático – CSI803 Banco de Dados Geográficos (UFOP / DECSI)
 
 Sistema de Banco de Dados Geográfico para registrar, consultar e visualizar em mapa ocorrências policiais na Região Metropolitana de Belo Horizonte (34 municípios).
 
+## O problema
+
+Ocorrências policiais têm localização, e as perguntas sobre elas são espaciais: onde se concentram, qual unidade está mais próxima, que pontos ficam longe de qualquer unidade, quais bairros têm mais registros em um período. Em planilhas ou bancos sem suporte geográfico, essas perguntas não são respondidas diretamente. Este sistema registra as ocorrências, valida a localização de cada uma, atribui a unidade responsável e permite consultá-las e visualizá-las em mapa.
+
 ## Como rodar
 
 Requisito: Docker com Docker Compose.

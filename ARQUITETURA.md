@@ -9,20 +9,11 @@ Projeto Prático – CSI803 Banco de Dados Geográficos (UFOP / DECSI)
 | Gustavo Guimarães De Oliveira Dias | 22.2.8020 |
 | Lucas Salgado Vieira | 22.2.8083 |
 
-> Documento de arquitetura para orientar a implementação (Claude Code).
-> **Fonte de verdade do modelo:** os diagramas OMT-G (classes, transformação e apresentação) do Problema 3. Onde este documento e os diagramas divergirem, os diagramas vencem; ajuste nomes de tabelas/colunas para bater com eles.
-
 ---
 
-## 1. Requisitos da especificação (checklist)
+## 1. Problema
 
-- [ ] Problema definido e resolvido por um SBDG
-- [ ] SGBD com extensão espacial → **PostgreSQL + PostGIS**
-- [ ] **Interface própria** (proibido CLI e proibido usar a interface do SGBD, ex.: pgAdmin)
-- [ ] **Exibição de mapas obrigatória**
-- [ ] Entrada/tratamento de dados (opcional, mas vamos ter)
-- [ ] Entrega: código-fonte + arquivos de configuração no GitHub, link ao final do PDF
-- [ ] Apresentação/vídeo de **até 10 min** (problema + demonstração)
+Ocorrências policiais têm localização, e as perguntas sobre elas são espaciais: onde se concentram, qual unidade está mais próxima, que pontos ficam longe de qualquer unidade, quais bairros têm mais registros em um período. Em planilhas ou bancos sem suporte geográfico, essas perguntas não são respondidas diretamente. O sistema registra ocorrências na Região Metropolitana de Belo Horizonte (34 municípios), valida a localização de cada uma, atribui a unidade responsável e permite consultá-las e visualizá-las em mapa.
 
 ---
 
@@ -31,12 +22,12 @@ Projeto Prático – CSI803 Banco de Dados Geográficos (UFOP / DECSI)
 | Camada | Tecnologia | Motivo |
 |---|---|---|
 | Banco | PostgreSQL 16 + PostGIS 3.4 (imagem `postgis/postgis`) | Extensão espacial madura, funções do conteúdo da disciplina |
-| Backend | Python 3.12 + **FastAPI** + `psycopg` (v3) + SQL explícito | Consultas espaciais ficam visíveis no código (bom para a apresentação) |
-| Frontend | HTML + JS (vanilla ou Vite) + **Leaflet** | Mapa web leve |
-| Plugins Leaflet | `leaflet.markercluster`, `leaflet.heat`, `leaflet-draw` | Agrupamento, mapa de calor, desenho de áreas |
-| Infra | **Docker Compose** | Professor sobe tudo com um comando |
+| Backend | Python 3.12 + FastAPI + psycopg 3 + SQL explícito | Consultas espaciais ficam visíveis no código |
+| Frontend | HTML + JavaScript + Leaflet + Chart.js | Interface web própria |
+| Plugins Leaflet | markercluster, heat, draw | Agrupamento, mapa de calor, desenho de áreas |
+| Infra | Docker Compose | Sobe tudo com um comando |
 
-Decisão: SQL escrito à mão (sem ORM/GeoAlchemy) para deixar `ST_*` explícitos. Pode trocar por SQLAlchemy Core se preferirem.
+O SQL é escrito à mão (sem ORM), para deixar as funções `ST_*` explícitas.
 
 ---
 
@@ -47,290 +38,121 @@ Decisão: SQL escrito à mão (sem ORM/GeoAlchemy) para deixar `ST_*` explícito
 │  Frontend    │ ────────────────────▶ │   FastAPI    │ ───────────────▶ │ PostgreSQL +     │
 │  Leaflet     │ ◀──────────────────── │  /api/...    │ ◀─────────────── │ PostGIS          │
 └──────────────┘                       └──────────────┘                  └──────────────────┘
-        ▲  servido como estático pelo próprio FastAPI (ou nginx)
+        ▲  servido como estático pelo próprio FastAPI
 ```
 
-- Backend devolve **GeoJSON FeatureCollection** montado no banco (`ST_AsGeoJSON` + `json_build_object`), evitando serialização geométrica em Python.
-- Frontend só renderiza e envia filtros/entrada de dados.
+- O backend devolve GeoJSON `FeatureCollection` montado no banco (`ST_AsGeoJSON` + `json_build_object`).
+- O frontend só renderiza e envia filtros e dados de entrada.
 
 ---
 
 ## 4. Sistemas de referência (SRID)
 
-- **Armazenamento:** `SRID 4674` (SIRGAS 2000, geográfico), padrão oficial brasileiro / IBGE.
-- **Cálculos métricos** (buffer, distância, área): transformar para **`31983`** (SIRGAS 2000 / UTM 23S, cobre a RMBH) ou usar `geography`.
+- **Armazenamento:** `4674` (SIRGAS 2000, geográfico), padrão oficial brasileiro (IBGE).
+- **Cálculos métricos** (buffer, distância, área): `31983` (SIRGAS 2000 / UTM 23S, zona da RMBH) ou `geography`, porque graus não servem para medir distância.
 - **Saída para o Leaflet:** `ST_Transform(geom, 4326)`.
-
-Justificativa para citar na apresentação: graus não servem para medir distância; UTM 23S é a zona da região metropolitana de BH.
 
 ---
 
-## 5. Modelo de dados (alinhar com o OMT-G)
+## 5. Modelo de dados
 
-Esboço provável a partir do Problema 3. **Conferir com o diagrama de classes.**
-
-| Tabela | Geometria | Observação OMT-G |
+| Tabela | Geometria | Papel |
 |---|---|---|
-| `municipio` | MultiPolygon | Subdivisão planar da região metropolitana |
+| `municipio` | MultiPolygon | Subdivisão da região metropolitana |
 | `bairro` | MultiPolygon | Subdivisão planar dentro do município |
-| `area_policial` (batalhão/companhia/setor) | MultiPolygon | Subdivisão planar própria, independente dos bairros |
-| `unidade_policial` (delegacia, batalhão, posto) | Point | |
-| `via` / logradouro (opcional) | MultiLineString | Rede/arco, se estiver no modelo |
-| `ocorrencia` | Point | Classe central: tipo, data/hora, status, descrição |
-| `tipo_ocorrencia` | — (convencional) | Furto, roubo, homicídio, etc. |
-| `viatura` (opcional) | Point | Posição atual |
+| `area_policial` | MultiPolygon | Hierarquia batalhão > companhia > setor, independente dos limites de bairro |
+| `unidade_policial` | Point | Delegacia, batalhão ou posto |
+| `tipo_ocorrencia` | — | Tipo, gravidade e cor de apresentação |
+| `ocorrencia` | Point | Classe central: tipo, data/hora, status, descrição, unidade responsável |
 
-DDL de referência:
+O DDL completo, com índices GiST, está em [`db/init/01_schema.sql`](db/init/01_schema.sql). `unidade_policial` tem também um índice funcional em `geom::geography`, usado pela consulta de ocorrências fora da cobertura.
 
-```sql
-CREATE EXTENSION IF NOT EXISTS postgis;
+Bairro, município e setor da ocorrência **não são colunas**: são derivados por relacionamento espacial nas views (`db/init/03_views.sql`), o que evita inconsistência.
 
-CREATE TABLE municipio (
-  id SERIAL PRIMARY KEY,
-  cod_ibge CHAR(7) UNIQUE NOT NULL,
-  nome TEXT NOT NULL,
-  geom geometry(MultiPolygon, 4674) NOT NULL
-);
+### Restrições de integridade espacial
 
-CREATE TABLE bairro (
-  id SERIAL PRIMARY KEY,
-  nome TEXT NOT NULL,
-  municipio_id INT NOT NULL REFERENCES municipio(id),
-  geom geometry(MultiPolygon, 4674) NOT NULL
-);
+Implementadas como triggers em [`db/init/02_constraints_triggers.sql`](db/init/02_constraints_triggers.sql):
 
-CREATE TABLE area_policial (
-  id SERIAL PRIMARY KEY,
-  nome TEXT NOT NULL,
-  nivel TEXT NOT NULL,            -- batalhao | companhia | setor
-  pai_id INT REFERENCES area_policial(id),
-  geom geometry(MultiPolygon, 4674) NOT NULL
-);
+| Regra | Descrição |
+|---|---|
+| R1 | A ocorrência deve estar dentro de algum município da RMBH |
+| R2 | O bairro deve estar contido no seu município |
+| R3 | Bairros de um mesmo município não se sobrepõem |
+| R4 | Hierarquia batalhão > companhia > setor, com a área filha contida na área pai |
+| R5 | Ocorrência sem unidade recebe a da área policial que contém o ponto; na falta, a mais próxima (KNN) |
+| R6 | Unidade sem área recebe o setor que a contém |
+| R7 | A unidade policial deve estar dentro de algum município da RMBH |
 
-CREATE TABLE unidade_policial (
-  id SERIAL PRIMARY KEY,
-  nome TEXT NOT NULL,
-  tipo TEXT NOT NULL,             -- delegacia | batalhao | posto
-  area_id INT REFERENCES area_policial(id),
-  geom geometry(Point, 4674) NOT NULL
-);
-
-CREATE TABLE tipo_ocorrencia (
-  id SERIAL PRIMARY KEY,
-  nome TEXT UNIQUE NOT NULL,
-  gravidade SMALLINT NOT NULL CHECK (gravidade BETWEEN 1 AND 5)
-);
-
-CREATE TABLE ocorrencia (
-  id SERIAL PRIMARY KEY,
-  tipo_id INT NOT NULL REFERENCES tipo_ocorrencia(id),
-  data_hora TIMESTAMPTZ NOT NULL,
-  status TEXT NOT NULL DEFAULT 'aberta',  -- aberta | em_atendimento | encerrada
-  descricao TEXT,
-  unidade_id INT REFERENCES unidade_policial(id),
-  geom geometry(Point, 4674) NOT NULL
-);
-
--- Índices espaciais
-CREATE INDEX ON municipio        USING GIST (geom);
-CREATE INDEX ON bairro           USING GIST (geom);
-CREATE INDEX ON area_policial    USING GIST (geom);
-CREATE INDEX ON unidade_policial USING GIST (geom);
--- funcional: permite ST_DWithin(geom::geography, ...) usar índice (consulta fora-cobertura)
-CREATE INDEX ON unidade_policial USING GIST ((geom::geography));
-CREATE INDEX ON ocorrencia       USING GIST (geom);
-CREATE INDEX ON ocorrencia (data_hora);
-```
-
-### Restrições de integridade espacial (vindas do OMT-G)
-
-Implementar como **triggers** e mostrar na apresentação (é onde o modelo vira banco):
-
-1. `ocorrencia.geom` deve estar **dentro** de algum `municipio` da região (`ST_Within`); senão, rejeita.
-2. Bairros de um município **não se sobrepõem** (`ST_Overlaps`/`ST_Relate` com `'2********'`) e estão contidos no município.
-3. `area_policial` filha contida na área pai.
-4. Ao inserir ocorrência sem `unidade_id`, o trigger **atribui automaticamente** a unidade responsável pela área que contém o ponto (ou a mais próxima via KNN).
-5. `unidade_policial.geom` deve estar **dentro** de algum `municipio` da região (R7), como a ocorrência.
-
-Bairro/área da ocorrência **não são colunas**: são derivados por relacionamento espacial (`ST_Contains`) em views, o que evita inconsistência.
-
-```sql
-CREATE VIEW vw_ocorrencia_detalhe AS
-SELECT o.*, t.nome AS tipo, b.nome AS bairro, m.nome AS municipio, a.nome AS area
-FROM ocorrencia o
-JOIN tipo_ocorrencia t ON t.id = o.tipo_id
-LEFT JOIN bairro b        ON ST_Contains(b.geom, o.geom)
-LEFT JOIN municipio m     ON ST_Contains(m.geom, o.geom)
-LEFT JOIN area_policial a ON a.nivel = 'setor' AND ST_Contains(a.geom, o.geom);
-```
+Os limites do IBGE e da Prefeitura não coincidem exatamente, então "contido" aceita até 1% de área excedente e "sobreposição" ignora interseções menores que 100 m².
 
 ---
 
 ## 6. Dados
 
-| Camada | Fonte | Observação |
-|---|---|---|
-| Municípios | Malha municipal IBGE (shapefile, SIRGAS 2000) | Filtrar municípios da RM escolhida |
-| Bairros | Prefeitura/IDE local (ex.: BHMap/IDE-BHGeo para BH) ou OSM (`admin_level=10`) | Conferir disponibilidade; senão gerar grade/Voronoi didático |
-| Unidades policiais | OpenStreetMap (`amenity=police`) via Overpass ou export | |
-| Áreas policiais | Provavelmente **sintéticas** (ex.: agrupar bairros com `ST_Union`) | Declarar como sintéticas |
-| Ocorrências | **Sintéticas** geradas por script (pontos aleatórios dentro dos bairros, com pesos e horários plausíveis) | Dados reais georreferenciados ponto a ponto normalmente não são públicos; deixar isso explícito no PDF |
+| Camada | Origem |
+|---|---|
+| Municípios | IBGE, malhas municipais |
+| Bairros de Belo Horizonte | IDE-BHGeo / PBH |
+| Bairros dos outros 33 municípios | **Sintéticos** (células de Voronoi) |
+| Unidades policiais | OpenStreetMap (`amenity=police`), mais bases comunitárias **sintéticas** onde não há unidade |
+| Áreas policiais | **Sintéticas** (agrupamentos de bairros) |
+| Ocorrências | **Sintéticas**, geradas por script |
 
-Carga: `shp2pgsql`/`ogr2ogr` dentro de um script `scripts/load_data.sh`, mais `scripts/gerar_ocorrencias.py` (usar `ST_GeneratePoints` no banco ou `shapely` em Python).
-
-Se reaproveitarem a base de MG do trabalho anterior de coleta, os municípios já podem estar prontos.
+Os arquivos estão em `db/data/` (detalhes e licenças em [`db/data/FONTES.md`](db/data/FONTES.md)). A carga é feita por `backend/app/seed.py` na primeira subida.
 
 ---
 
-## 7. Funcionalidades (o que aparece na tela)
+## 7. Funcionalidades
 
-### Mapa (obrigatório)
-- Camadas liga/desliga: municípios, bairros, áreas policiais, unidades, ocorrências
-- Ocorrências com **cluster** e cor por tipo/gravidade; popup com detalhes
-- **Mapa de calor** de ocorrências
-- **Coroplético** de ocorrências por bairro (contagem ou taxa por km²)
-- Legenda (vem do diagrama de apresentação do OMT-G)
+- **Mapa:** camadas de municípios, bairros, áreas policiais, unidades e ocorrências; cluster, mapa de calor, coroplético por bairro (contagem ou densidade) e legenda.
+- **Filtros:** tipo, status, período, faixa horária e município.
+- **Entrada de dados:** cadastro por clique no mapa, edição de status e posição, exclusão e importação de CSV.
 
-### Filtros
-- Tipo, status, intervalo de datas, faixa horária, município
-
-### Consultas espaciais (cada uma = uma função PostGIS para demonstrar)
 | Consulta | Interação | PostGIS |
 |---|---|---|
-| Ocorrências num raio | Clica no mapa + escolhe raio | `ST_DWithin` (geography) |
-| Ocorrências numa área desenhada | Desenha polígono (leaflet-draw) | `ST_Within` / `ST_Intersects` |
-| Unidade mais próxima de uma ocorrência | Botão no popup | KNN `ORDER BY geom <-> p LIMIT 1` + `ST_Distance` |
+| Ocorrências num raio | Clique no mapa e raio | `ST_DWithin` (geography) |
+| Ocorrências numa área | Polígono desenhado | `ST_Within` |
+| Unidade mais próxima | Botão no popup | KNN `<->` + `ST_Distance` |
 | Ranking de bairros | Painel lateral | `ST_Contains` + `GROUP BY` |
-| Área de cobertura das unidades | Toggle | `ST_Buffer` (em 31983) |
-| Ocorrências fora da cobertura | Toggle | `ST_Difference` / `NOT ST_DWithin` |
-| Hotspots | Toggle | `ST_ClusterDBSCAN` |
+| Área de cobertura | Botão | `ST_Buffer` + `ST_Union` |
+| Fora da cobertura | Botão | `NOT EXISTS` + `ST_DWithin` |
+| Hotspots | Botão | `ST_ClusterDBSCAN` |
 
-### Entrada/tratamento de dados
-- **Registrar ocorrência clicando no mapa** (formulário → `POST`), trigger valida e atribui unidade
-- Editar status / mover ponto
-- Importar CSV (lat, lon, tipo, data) com validação espacial
+O contrato das rotas está em [`docs/API.md`](docs/API.md).
 
 ---
 
-## 8. API (FastAPI)
+## 8. Estrutura do repositório
 
 ```
-GET  /api/camadas/municipios                 → FeatureCollection
-GET  /api/camadas/bairros?municipio_id=
-GET  /api/camadas/areas?nivel=
-GET  /api/camadas/unidades
-GET  /api/ocorrencias?tipo=&status=&de=&ate=&bbox=
-GET  /api/ocorrencias/{id}
-POST /api/ocorrencias                        {tipo_id, data_hora, descricao, lat, lon}
-PATCH /api/ocorrencias/{id}                  {status?, lat?, lon?}
-POST /api/ocorrencias/importar               (CSV multipart)
-
-GET  /api/consultas/raio?lat=&lon=&metros=
-POST /api/consultas/poligono                 {GeoJSON geometry}
-GET  /api/consultas/unidade-proxima?ocorrencia_id=
-GET  /api/consultas/ranking-bairros?de=&ate=&tipo=
-GET  /api/consultas/cobertura?metros=
-GET  /api/consultas/hotspots?eps=&minpts=
-GET  /api/estatisticas/resumo
-GET  /api/tipos
-```
-
-Padrão de query para GeoJSON:
-
-```sql
-SELECT json_build_object(
-  'type', 'FeatureCollection',
-  'features', COALESCE(json_agg(json_build_object(
-     'type', 'Feature',
-     'geometry', ST_AsGeoJSON(ST_Transform(geom, 4326))::json,
-     'properties', to_jsonb(t) - 'geom'
-  )), '[]'::json)
-) FROM (...) t;
-```
-
-Para polígonos pesados, simplificar na saída: `ST_SimplifyPreserveTopology` conforme zoom, ou filtrar por `bbox` com `ST_MakeEnvelope` + `&&`.
-
----
-
-## 9. Estrutura do repositório
-
-```
-sbdg-ocorrencias/
 ├── docker-compose.yml
 ├── .env.example
-├── README.md                    # como rodar, prints, link do vídeo
+├── README.md
 ├── db/
-│   ├── init/
-│   │   ├── 01_schema.sql
-│   │   ├── 02_constraints_triggers.sql
-│   │   ├── 03_views.sql
-│   │   └── 04_seed_tipos.sql
-│   └── data/                    # shapefiles/GeoJSON brutos (ou instrução de download)
+│   ├── init/            # esquema, triggers, views e tipos de ocorrência
+│   └── data/            # GeoJSON de origem
 ├── scripts/
-│   ├── load_data.sh             # ogr2ogr/shp2pgsql
-│   └── gerar_ocorrencias.py
+│   └── baixar_dados.py  # regenera db/data a partir das fontes públicas
 ├── backend/
 │   ├── Dockerfile
-│   ├── requirements.txt
-│   └── app/
-│       ├── main.py              # FastAPI + static files
-│       ├── db.py                # pool psycopg
-│       ├── schemas.py           # Pydantic
-│       ├── routers/
-│       │   ├── camadas.py
-│       │   ├── ocorrencias.py
-│       │   ├── consultas.py
-│       │   └── estatisticas.py
-│       └── sql/                 # queries .sql carregadas por nome
-├── frontend/
-│   ├── index.html
-│   ├── css/style.css
-│   └── js/
-│       ├── main.js
-│       ├── api.js
-│       ├── layers.js
-│       ├── filters.js
-│       ├── queries.js
-│       └── forms.js
+│   ├── app/             # FastAPI, rotas e carga inicial (seed.py)
+│   └── tests/           # pytest
+├── frontend/            # index.html, css/, js/, vendor/
 └── docs/
-    ├── omtg/                    # diagramas exportados
+    ├── API.md
     └── prints/
 ```
 
-`docker-compose.yml`: serviços `db` (postgis, volume, `db/init` montado em `/docker-entrypoint-initdb.d`) e `api` (depende de `db` com healthcheck `pg_isready`). Frontend servido pelo FastAPI em `/`.
+`docker-compose.yml` define os serviços `db` (PostGIS, com `db/init` montado em `/docker-entrypoint-initdb.d`) e `api`, que espera o healthcheck do banco e serve o frontend em `/`.
 
 ---
 
-## 10. Fases de implementação
-
-1. **Infra + schema:** compose, DDL, índices, seed de tipos. Testar com `docker compose up`.
-2. **Carga de dados:** municípios, bairros, unidades; gerar áreas e ocorrências sintéticas.
-3. **Triggers e views** das restrições OMT-G (testar inserção inválida sendo rejeitada).
-4. **API de camadas + mapa base** com todas as camadas e legenda. ← já atende o mínimo obrigatório
-5. **Filtros, cluster, heatmap, coroplético.**
-6. **Consultas espaciais** (raio, polígono, KNN, cobertura, hotspots).
-7. **Entrada de dados:** cadastro por clique, edição, import CSV.
-8. **Acabamento:** README com prints, tratamento de erros, painel de estatísticas.
-
----
-
-## 11. Roteiro sugerido do vídeo (≤ 10 min)
+## 9. Roteiro sugerido do vídeo (≤ 10 min)
 
 | Tempo | Conteúdo |
 |---|---|
 | 0:00–1:30 | Problema: acompanhamento de ocorrências na região metropolitana |
-| 1:30–3:00 | Modelo OMT-G → tabelas, SRIDs, restrições espaciais (triggers) |
+| 1:30–3:00 | Modelo de dados, SRIDs e restrições espaciais (triggers) |
 | 3:00–4:00 | Arquitetura e stack |
-| 4:00–8:30 | Demo: camadas, filtros, heatmap, coroplético, raio, polígono, unidade mais próxima, cadastro por clique (e um cadastro rejeitado fora da região) |
+| 4:00–8:30 | Demonstração: camadas, filtros, mapa de calor, coroplético, raio, polígono, unidade mais próxima, cadastro por clique (e um cadastro rejeitado fora da região) |
 | 8:30–10:00 | Limitações (dados sintéticos) e conclusão |
-
----
-
-## 12. Pendências do grupo
-
-- [x] Região metropolitana: **RMBH** (34 municípios)
-- [x] OMT-G: não há diagramas; o modelo da seção 5 é a referência
-- [x] Fonte dos bairros: oficiais para BH (ver `db/data/FONTES.md`); sintéticos (Voronoi) nos demais municípios
-- [x] Entrega: repositório no GitHub (submissão no Moodle feita pelo grupo)
-- [ ] Apresentação: a cargo do grupo
-- [ ] Prazo de entrega

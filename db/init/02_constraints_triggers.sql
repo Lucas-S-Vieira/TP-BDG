@@ -1,5 +1,5 @@
 -- =====================================================================
--- 02: restrições de integridade espacial (derivadas do modelo OMT-G)
+-- 02: restrições de integridade espacial
 --
 -- R1  ocorrencia.geom deve estar dentro da RMBH (algum município)
 -- R2  bairro contido no seu município
