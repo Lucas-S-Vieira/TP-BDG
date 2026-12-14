@@ -1,6 +1,7 @@
 """CRUD de ocorrências e importação de CSV com validação espacial pelo banco."""
 import csv
 import io
+import math
 from datetime import datetime
 
 import psycopg
@@ -69,7 +70,10 @@ def importar(arquivo: UploadFile = File(...)):
     except UnicodeDecodeError:
         raise HTTPException(status_code=422, detail="Arquivo deve estar em UTF-8")
 
-    leitor = csv.DictReader(io.StringIO(texto))
+    # Separador: ';' (Excel pt-BR) ou ','. Com ';', lat/lon podem usar vírgula decimal.
+    primeira = next((l for l in texto.splitlines() if l.strip()), "")
+    separador = ";" if primeira.count(";") > primeira.count(",") else ","
+    leitor = csv.DictReader(io.StringIO(texto), delimiter=separador)
     if leitor.fieldnames is None:
         raise HTTPException(status_code=422, detail="Arquivo CSV vazio")
     cabecalho = [c.strip().lower() for c in leitor.fieldnames]
@@ -95,7 +99,7 @@ def importar(arquivo: UploadFile = File(...)):
             for linha in leitor:
                 numero = leitor.line_num  # linha 1 = cabeçalho
                 try:
-                    dados = _preparar_linha(linha, ids, nomes)
+                    dados = _preparar_linha(linha, ids, nomes, virgula_decimal=separador == ";")
                     with conn.transaction():  # SAVEPOINT: rejeição não aborta as demais
                         conn.execute(SQL_INSERIR, dados)
                     inseridas += 1
@@ -107,14 +111,22 @@ def importar(arquivo: UploadFile = File(...)):
     return {"inseridas": inseridas, "rejeitadas": rejeitadas}
 
 
-def _preparar_linha(linha: dict, ids: set, nomes: dict) -> dict:
+def _preparar_linha(linha: dict, ids: set, nomes: dict, virgula_decimal: bool = False) -> dict:
     """Valida os campos de uma linha do CSV; levanta ValueError com o motivo."""
+    if None in linha:
+        raise ValueError("linha com mais colunas que o cabeçalho (coloque entre aspas os textos com o separador)")
+    if any(v is None for v in linha.values()):
+        raise ValueError("linha com menos colunas que o cabeçalho")
+
+    def numero(campo: str) -> float:
+        texto = (linha.get(campo) or "").strip()
+        return float(texto.replace(",", ".") if virgula_decimal else texto)
+
     try:
-        lat = float((linha.get("lat") or "").strip())
-        lon = float((linha.get("lon") or "").strip())
+        lat, lon = numero("lat"), numero("lon")
     except ValueError:
         raise ValueError("lat/lon devem ser números")
-    if not -90 <= lat <= 90 or not -180 <= lon <= 180:
+    if not (math.isfinite(lat) and math.isfinite(lon)) or not -90 <= lat <= 90 or not -180 <= lon <= 180:
         raise ValueError("coordenadas fora do intervalo válido")
 
     texto_tipo = (linha.get("tipo") or "").strip()
