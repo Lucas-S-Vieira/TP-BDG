@@ -136,6 +136,8 @@ CREATE INDEX ON municipio        USING GIST (geom);
 CREATE INDEX ON bairro           USING GIST (geom);
 CREATE INDEX ON area_policial    USING GIST (geom);
 CREATE INDEX ON unidade_policial USING GIST (geom);
+-- funcional: permite ST_DWithin(geom::geography, ...) usar índice (consulta fora-cobertura)
+CREATE INDEX ON unidade_policial USING GIST ((geom::geography));
 CREATE INDEX ON ocorrencia       USING GIST (geom);
 CREATE INDEX ON ocorrencia (data_hora);
 ```
@@ -148,6 +150,7 @@ Implementar como **triggers** e mostrar na apresentação (é onde o modelo vira
 2. Bairros de um município **não se sobrepõem** (`ST_Overlaps`/`ST_Relate` com `'2********'`) e estão contidos no município.
 3. `area_policial` filha contida na área pai.
 4. Ao inserir ocorrência sem `unidade_id`, o trigger **atribui automaticamente** a unidade responsável pela área que contém o ponto (ou a mais próxima via KNN).
+5. `unidade_policial.geom` deve estar **dentro** de algum `municipio` da região (R7), como a ocorrência.
 
 Bairro/área da ocorrência **não são colunas**: são derivados por relacionamento espacial (`ST_Contains`) em views, o que evita inconsistência.
 

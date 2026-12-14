@@ -69,6 +69,8 @@ CREATE INDEX municipio_geom_idx        ON municipio        USING GIST (geom);
 CREATE INDEX bairro_geom_idx           ON bairro           USING GIST (geom);
 CREATE INDEX area_policial_geom_idx    ON area_policial    USING GIST (geom);
 CREATE INDEX unidade_policial_geom_idx ON unidade_policial USING GIST (geom);
+-- Índice funcional: ST_DWithin(u.geom::geography, ...) só usa índice se ele for sobre a expressão geography
+CREATE INDEX unidade_policial_geog_idx ON unidade_policial USING GIST ((geom::geography));
 CREATE INDEX ocorrencia_geom_idx       ON ocorrencia       USING GIST (geom);
 CREATE INDEX ocorrencia_data_hora_idx  ON ocorrencia (data_hora);
 CREATE INDEX ocorrencia_tipo_idx       ON ocorrencia (tipo_id);

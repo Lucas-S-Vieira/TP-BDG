@@ -8,6 +8,7 @@
 -- R5  ocorrência sem unidade recebe automaticamente a unidade responsável
 --     (unidade da área policial que contém o ponto; senão a mais próxima – KNN)
 -- R6  unidade_policial sem área recebe o setor que a contém
+-- R7  unidade_policial deve estar dentro da RMBH (algum município)
 --
 -- Tolerâncias: os limites oficiais (IBGE x Prefeitura) não batem ao
 -- centímetro, então "contido" aceita até 1% de área excedente e
@@ -156,3 +157,20 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_unidade_area
 BEFORE INSERT OR UPDATE OF geom ON unidade_policial
 FOR EACH ROW EXECUTE FUNCTION fn_unidade_area();
+
+-- ---------------------------------------------------------------------
+-- R7: unidade policial dentro da RMBH
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION fn_unidade_valida() RETURNS trigger AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM municipio m WHERE ST_Intersects(m.geom, NEW.geom)) THEN
+    RAISE EXCEPTION 'Unidade policial fora da área de atuação (RMBH): ponto %', ST_AsText(NEW.geom)
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_unidade_valida
+BEFORE INSERT OR UPDATE OF geom ON unidade_policial
+FOR EACH ROW EXECUTE FUNCTION fn_unidade_valida();
